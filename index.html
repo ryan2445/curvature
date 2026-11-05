@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Route Planner → Apple Maps</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+  <style>
+    #map {
+      height: 100%;
+      width: 100%;
+      z-index: 10;
+    }
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 700;
+      font-size: 13px;
+      border-radius: 9999px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+      border: 2px solid white;
+      transition: transform 0.15s ease-in-out;
+    }
+    .custom-marker:hover {
+      transform: scale(1.15);
+    }
+    .marker-start { background-color: #10b981; }      /* Green */
+    .marker-waypoint { background-color: #3b82f6; }   /* Blue */
+    .marker-end { background-color: #ef4444; }        /* Red */
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 h-screen flex flex-col md:flex-row overflow-hidden font-sans">
+
+  <!-- Sidebar -->
+  <aside class="w-full md:w-96 bg-slate-950 border-r border-slate-800 flex flex-col z-20 shadow-2xl h-1/2 md:h-full">
+    
+    <!-- Header -->
+    <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center space-x-2">
+        <i class="fa-solid fa-route text-emerald-400 text-xl"></i>
+        <div>
+          <h1 class="font-bold text-base tracking-tight text-white leading-tight">Route Planner</h1>
+          <p class="text-xs text-slate-400">Click map to route & export to Apple Maps</p>
+        </div>
+      </div>
+      <button id="locateMeBtn" title="Zoom to my location" class="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition text-sm">
+        <i class="fa-solid fa-location-crosshairs"></i>
+      </button>
+    </div>
+
+    <!-- Search / Geocode Box -->
+    <div class="p-3 border-b border-slate-800 bg-slate-900/50">
+      <form id="searchForm" class="flex gap-1.5">
+        <input 
+          id="searchInput" 
+          type="text" 
+          placeholder="Search city, address, or landmark..." 
+          class="flex-1 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+        />
+        <button type="submit" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm transition">
+          <i class="fa-solid fa-magnifying-glass"></i>
+        </button>
+      </form>
+      <div id="searchStatus" class="text-xs text-slate-400 mt-1 hidden"></div>
+    </div>
+
+    <!-- Instructions / Stats Bar -->
+    <div class="px-4 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs">
+      <div id="routeStats" class="text-slate-300 font-medium">
+        <span>Click the map to place stops</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="undoBtn" title="Undo last point" disabled class="px-2 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800 rounded text-slate-300 text-xs transition">
+          <i class="fa-solid fa-rotate-left mr-1"></i>Undo
+        </button>
+        <button id="clearBtn" title="Clear all points" disabled class="px-2 py-1 bg-slate-800 hover:bg-red-950 hover:text-red-300 disabled:opacity-40 disabled:hover:bg-slate-800 rounded text-slate-300 text-xs transition">
+          <i class="fa-solid fa-trash-can mr-1"></i>Clear
+        </button>
+      </div>
+    </div>
+
+    <!-- Waypoints List (Scrollable) -->
+    <div class="flex-1 overflow-y-auto p-3 space-y-2" id="waypointsContainer">
+      <div id="emptyState" class="text-center py-10 px-4 text-slate-500 text-sm">
+        <i class="fa-solid fa-map-pin text-3xl mb-2 text-slate-600"></i>
+        <p>No waypoints yet.</p>
+        <p class="text-xs text-slate-500 mt-1">Click anywhere on the map to add your start location and stops.</p>
+      </div>
+      <ul id="waypointList" class="space-y-1.5"></ul>
+    </div>
+
+    <!-- Actions / Export Panel -->
+    <div class="p-4 bg-slate-900 border-t border-slate-800 space-y-2.5">
+      
+      <!-- Primary Open Apple Maps Button -->
+      <button 
+        id="openAppleMapsBtn" 
+        disabled 
+        class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-medium rounded-lg shadow-lg flex items-center justify-center gap-2 transition"
+      >
+        <i class="fa-brands fa-apple text-lg"></i>
+        <span>Open in Apple Maps</span>
+      </button>
+
+      <!-- Secondary Export Row -->
+      <div class="grid grid-cols-3 gap-2">
+        <button 
+          id="qrCodeBtn" 
+          disabled 
+          title="Show QR Code for iPhone"
+          class="py-2 px-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs rounded-lg flex flex-col items-center justify-center gap-1 transition"
+        >
+          <i class="fa-solid fa-qrcode text-sm"></i>
+          <span>QR Code</span>
+        </button>
+
+        <button 
+          id="copyLinkBtn" 
+          disabled 
+          title="Copy Apple Maps Link"
+          class="py-2 px-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs rounded-lg flex flex-col items-center justify-center gap-1 transition"
+        >
+          <i class="fa-regular fa-copy text-sm"></i>
+          <span id="copyBtnText">Copy Link</span>
+        </button>
+
+        <button 
+          id="exportGpxBtn" 
+          disabled 
+          title="Download GPX file"
+          class="py-2 px-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs rounded-lg flex flex-col items-center justify-center gap-1 transition"
+        >
+          <i class="fa-solid fa-file-export text-sm"></i>
+          <span>Save GPX</span>
+        </button>
+      </div>
+
+      <div class="text-[11px] text-slate-500 text-center">
+        Tip: Drag pins on map to adjust position
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Map Container -->
+  <main class="flex-1 relative h-1/2 md:h-full">
+    <div id="map"></div>
+
+    <!-- Routing Loading Spinner Overlay -->
+    <div id="routingSpinner" class="hidden absolute top-4 right-4 z-[500] bg-slate-900/90 border border-slate-700 text-white px-3 py-1.5 rounded-full shadow-lg flex items-center gap-2 text-xs">
+      <i class="fa-solid fa-circle-notch fa-spin text-emerald-400"></i>
+      <span>Snapping to roads...</span>
+    </div>
+  </main>
+
+  <!-- QR Code Modal Dialog -->
+  <div id="qrModal" class="hidden fixed inset-0 z-[1000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+        <h3 class="font-semibold text-white flex items-center gap-2 text-base">
+          <i class="fa-brands fa-apple text-emerald-400"></i> Open on iPhone
+        </h3>
+        <button id="closeQrModal" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-300">
+        Scan this QR code with your iPhone camera to instantly start driving navigation in Apple Maps or CarPlay.
+      </p>
+
+      <div class="bg-white p-4 rounded-xl flex items-center justify-center shadow-inner mx-auto w-fit" id="qrContainer"></div>
+
+      <div class="pt-2">
+        <button id="dismissQrModalBtn" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm transition">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
