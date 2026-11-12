@@ -195,7 +195,6 @@ export function clearAll(): void {
   state.routeGeoJSON = null
   state.distanceKm = 0
   state.durationSec = 0
-  curvatureController.setRouteGeometry(null)
   renderWaypointList()
   updateButtons()
   routeStats.innerHTML = '<span>Click the map to place stops</span>'
@@ -269,7 +268,6 @@ export async function updateRouting(): Promise<void> {
       map.removeLayer(state.routePolylineLayer)
       state.routePolylineLayer = null
     }
-    curvatureController.setRouteGeometry(null)
     if (count === 1) {
       routeStats.innerHTML =
         '<span class="text-emerald-400 font-semibold">1 stop added.</span> Click map to set destination.'
@@ -297,7 +295,6 @@ export async function updateRouting(): Promise<void> {
       state.routeGeoJSON = route.geometry
       state.distanceKm = route.distance / 1000
       state.durationSec = route.duration
-      curvatureController.setRouteGeometry(state.routeGeoJSON)
 
       // Render polyline on map
       if (state.routePolylineLayer) {

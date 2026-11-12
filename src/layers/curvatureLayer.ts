@@ -17,10 +17,7 @@ import {
   ingestCurvatureGeoJson,
   type CurvatureGeoJson,
 } from '../services/precomputedCurvatureService'
-import {
-  segmentCoordinatesByCurvature,
-  levelToLabel,
-} from '../services/curvatureMath'
+import { levelToLabel } from '../services/curvatureMath'
 
 export type CurvatureStatus =
   'off' | 'zoom-required' | 'loading' | 'ready' | 'error'
@@ -129,10 +126,8 @@ export class CurvatureHeatmapController {
   private moderatePolyline: L.Polyline | null = null
   private twistyPolyline: L.Polyline | null = null
   private hairpinPolyline: L.Polyline | null = null
-  private routeOverlayGroup: L.LayerGroup | null = null
 
   // Data caches
-  private routeSegments: CurvatureRoadPolyline[] = []
   private loadedPolylines: CurvatureRoadPolyline[] = []
   private activeKeys = new Set<string>()
   private listeners: CurvatureStateListener[] = []
@@ -155,58 +150,20 @@ export class CurvatureHeatmapController {
     }
   }
 
-  /**
-   * Updates curvature polylines directly from the planned route geometry.
-   * Renders instant purple curve overlays along the active route.
-   */
-  public setRouteGeometry(geometry: GeoJSON.Geometry | null): void {
-    this.routeSegments = []
-
-    if (
-      geometry &&
-      geometry.type === 'LineString' &&
-      Array.isArray(
-        (geometry as unknown as { coordinates: number[][] }).coordinates
-      )
-    ) {
-      const coords = (
-        geometry as unknown as { coordinates: number[][] }
-      ).coordinates.map(([lng, lat]) => ({ lat, lon: lng }))
-
-      const segs = segmentCoordinatesByCurvature(coords)
-      this.routeSegments = segs
-        .filter((s) => s.level > 0)
-        .map((s) => ({
-          coords: s.coords,
-          level: s.level,
-          intensity: s.intensity,
-          name: 'Planned Route Curve',
-        }))
-    }
-
-    this.renderRouteCurves()
-    if (this.isEnabled) {
-      void this.notify()
-    }
-  }
-
   private async notify(status?: CurvatureStatus, msg?: string): Promise<void> {
     const stats = await getCacheStats()
     let currentStatus = status
     let currentMsg = msg
 
-    const totalCurveSegments =
-      this.loadedPolylines.filter((p) => p.level > 0).length +
-      this.routeSegments.length
+    const totalCurveSegments = this.loadedPolylines.filter(
+      (p) => p.level > 0
+    ).length
 
     if (!currentStatus) {
       if (!this.isEnabled) {
         currentStatus = 'off'
         currentMsg = 'Curvature overlay off'
-      } else if (
-        this.map.getZoom() < this.minZoom &&
-        this.routeSegments.length === 0
-      ) {
+      } else if (this.map.getZoom() < this.minZoom) {
         currentStatus = 'zoom-required'
         currentMsg = `Zoom in (level ${this.minZoom}+) to view curves`
       } else {
@@ -254,7 +211,6 @@ export class CurvatureHeatmapController {
 
     this.canvasRenderer = L.canvas({ padding: 0.5 })
     this.containerGroup = L.layerGroup()
-    this.routeOverlayGroup = L.layerGroup()
 
     const zoom = this.map.getZoom()
     const styles = getStylesForZoom(zoom)
@@ -314,11 +270,9 @@ export class CurvatureHeatmapController {
     this.containerGroup.addLayer(this.moderatePolyline)
     this.containerGroup.addLayer(this.twistyPolyline)
     this.containerGroup.addLayer(this.hairpinPolyline)
-    this.containerGroup.addLayer(this.routeOverlayGroup)
 
     this.map.addLayer(this.containerGroup)
     this.updatePolylines()
-    this.renderRouteCurves()
   }
 
   private updateZoomStyles(): void {
@@ -346,8 +300,6 @@ export class CurvatureHeatmapController {
       weight: styles.hairpinWeight,
       opacity: styles.hairpinOpacity,
     })
-
-    this.renderRouteCurves()
   }
 
   private updatePolylines(): void {
@@ -385,39 +337,6 @@ export class CurvatureHeatmapController {
     this.moderatePolyline?.setLatLngs(moderateCoords)
     this.twistyPolyline?.setLatLngs(twistyCoords)
     this.hairpinPolyline?.setLatLngs(hairpinCoords)
-  }
-
-  private renderRouteCurves(): void {
-    if (!this.routeOverlayGroup) return
-    this.routeOverlayGroup.clearLayers()
-
-    if (!this.isEnabled || this.routeSegments.length === 0) return
-
-    const zoom = this.map.getZoom()
-    const styles = getStylesForZoom(zoom)
-
-    for (const seg of this.routeSegments) {
-      const color =
-        PURPLE_CURVATURE_COLORS[
-          seg.level as keyof typeof PURPLE_CURVATURE_COLORS
-        ] || PURPLE_CURVATURE_COLORS[1]
-      const weight =
-        seg.level === 4
-          ? styles.hairpinWeight + 2
-          : seg.level === 3
-            ? styles.twistyWeight + 1.5
-            : styles.moderateWeight + 1
-
-      const poly = L.polyline(seg.coords, {
-        renderer: this.canvasRenderer || undefined,
-        color,
-        weight,
-        opacity: 0.95,
-        lineCap: 'round',
-        lineJoin: 'round',
-      })
-      this.routeOverlayGroup.addLayer(poly)
-    }
   }
 
   public async loadBundledDataset(): Promise<boolean> {
@@ -461,7 +380,6 @@ export class CurvatureHeatmapController {
       this.moderatePolyline = null
       this.twistyPolyline = null
       this.hairpinPolyline = null
-      this.routeOverlayGroup = null
       this.canvasRenderer = null
     }
 
@@ -489,17 +407,10 @@ export class CurvatureHeatmapController {
 
     const zoom = this.map.getZoom()
     if (zoom < this.minZoom) {
-      if (this.routeSegments.length > 0) {
-        void this.notify(
-          'ready',
-          'Route curves active (zoom in for area roads)'
-        )
-      } else {
-        void this.notify(
-          'zoom-required',
-          `Zoom in (level ${this.minZoom}+) to view curves`
-        )
-      }
+      void this.notify(
+        'zoom-required',
+        `Zoom in (level ${this.minZoom}+) to view curves`
+      )
       return
     }
 
