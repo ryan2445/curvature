@@ -107,7 +107,7 @@ export async function ingestCurvatureGeoJson(
 }
 
 /**
- * Loads the bundled default pre-computed curvature dataset (Reno / Lake Tahoe / Sierra Nevada)
+ * Loads the bundled default pre-computed curvature dataset
  * if available in public/data/curvature/.
  */
 export async function loadBundledCurvatureDataset(): Promise<boolean> {
