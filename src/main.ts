@@ -1,5 +1,6 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import './style.css'
 import QRCode from 'qrcode'
 import type {
   Waypoint,
@@ -64,6 +65,17 @@ const searchForm = getRequiredElement<HTMLFormElement>('searchForm')
 const searchInput = getRequiredElement<HTMLInputElement>('searchInput')
 const searchStatus = getRequiredElement<HTMLDivElement>('searchStatus')
 const locateMeBtn = getRequiredElement<HTMLButtonElement>('locateMeBtn')
+const sidebarSheet = getRequiredElement<HTMLElement>('sidebarSheet')
+const sheetBody = getRequiredElement<HTMLDivElement>('sheetBody')
+const secondaryExportRow =
+  getRequiredElement<HTMLDivElement>('secondaryExportRow')
+const toggleSheetBtn = getRequiredElement<HTMLButtonElement>('toggleSheetBtn')
+const mobileSheetHeaderToggle = getRequiredElement<HTMLButtonElement>(
+  'mobileSheetHeaderToggle'
+)
+const toggleSheetIcon = getRequiredElement<HTMLElement>('toggleSheetIcon')
+const mobileRouteSummary =
+  getRequiredElement<HTMLParagraphElement>('mobileRouteSummary')
 const qrModal = getRequiredElement<HTMLDivElement>('qrModal')
 const closeQrModal = getRequiredElement<HTMLButtonElement>('closeQrModal')
 const dismissQrModalBtn =
@@ -92,6 +104,38 @@ const curvatureReloadBundledBtn = getRequiredElement<HTMLButtonElement>(
 )
 
 const curvatureController = new CurvatureHeatmapController(map)
+
+// Mobile Bottom Sheet Toggle
+let isMobileSheetExpanded = false
+
+function setMobileSheetExpanded(expanded: boolean): void {
+  isMobileSheetExpanded = expanded
+  sidebarSheet.classList.toggle('h-[62dvh]', expanded)
+  sheetBody.classList.toggle('hidden', !expanded)
+  sheetBody.classList.toggle('flex', expanded)
+  secondaryExportRow.classList.toggle('hidden', !expanded)
+  secondaryExportRow.classList.toggle('grid', expanded)
+  toggleSheetIcon.classList.toggle('fa-chevron-up', !expanded)
+  toggleSheetIcon.classList.toggle('fa-chevron-down', expanded)
+  toggleSheetBtn.setAttribute('aria-expanded', String(expanded))
+  mobileSheetHeaderToggle.setAttribute('aria-expanded', String(expanded))
+
+  // Allow flex layout to settle, then resize Leaflet map tiles
+  requestAnimationFrame(() => {
+    map.invalidateSize()
+  })
+}
+
+function toggleMobileSheet(): void {
+  if (window.innerWidth >= 768) return
+  setMobileSheetExpanded(!isMobileSheetExpanded)
+}
+
+toggleSheetBtn.addEventListener('click', toggleMobileSheet)
+mobileSheetHeaderToggle.addEventListener('click', toggleMobileSheet)
+window.addEventListener('resize', () => {
+  map.invalidateSize()
+})
 
 // Custom marker styling
 export function createMarkerIcon(index: number, total: number): L.DivIcon {
@@ -198,6 +242,7 @@ export function clearAll(): void {
   renderWaypointList()
   updateButtons()
   routeStats.innerHTML = '<span>Click the map to place stops</span>'
+  mobileRouteSummary.textContent = 'Tap map to place stops'
 }
 
 // Render Waypoints Sidebar
@@ -236,10 +281,10 @@ export function renderWaypointList(): void {
           <div class="text-[10px] text-slate-400 font-mono">${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}</div>
         </div>
       </div>
-      <div class="flex items-center gap-1 shrink-0">
-        ${idx > 0 ? `<button data-action="move-up" data-index="${idx}" class="p-1 hover:text-white text-slate-400" title="Move Up"><i class="fa-solid fa-chevron-up"></i></button>` : ''}
-        ${idx < count - 1 ? `<button data-action="move-down" data-index="${idx}" class="p-1 hover:text-white text-slate-400" title="Move Down"><i class="fa-solid fa-chevron-down"></i></button>` : ''}
-        <button data-action="delete" data-id="${wp.id}" class="p-1 hover:text-red-400 text-slate-400 ml-1" title="Delete"><i class="fa-solid fa-xmark text-sm"></i></button>
+      <div class="flex items-center gap-0.5 md:gap-1 shrink-0">
+        ${idx > 0 ? `<button data-action="move-up" data-index="${idx}" class="p-2 md:p-1 hover:text-white text-slate-400" title="Move Up"><i class="fa-solid fa-chevron-up"></i></button>` : ''}
+        ${idx < count - 1 ? `<button data-action="move-down" data-index="${idx}" class="p-2 md:p-1 hover:text-white text-slate-400" title="Move Down"><i class="fa-solid fa-chevron-down"></i></button>` : ''}
+        <button data-action="delete" data-id="${wp.id}" class="p-2 md:p-1 hover:text-red-400 text-slate-400 ml-0.5 md:ml-1" title="Delete"><i class="fa-solid fa-xmark text-sm"></i></button>
       </div>
     `
     waypointList.appendChild(li)
@@ -271,8 +316,10 @@ export async function updateRouting(): Promise<void> {
     if (count === 1) {
       routeStats.innerHTML =
         '<span class="text-emerald-400 font-semibold">1 stop added.</span> Click map to set destination.'
+      mobileRouteSummary.textContent = '1 stop added · Tap map for next'
     } else {
       routeStats.innerHTML = '<span>Click the map to place stops</span>'
+      mobileRouteSummary.textContent = 'Tap map to place stops'
     }
     return
   }
@@ -322,6 +369,7 @@ export async function updateRouting(): Promise<void> {
         <span class="text-emerald-400 font-semibold">${timeStr}</span>
         <span class="text-slate-500 text-[11px] ml-1">(${count} stops)</span>
       `
+      mobileRouteSummary.textContent = `${miles} mi • ${timeStr} (${count} stops)`
     }
   } catch (err) {
     console.error('Routing failed:', err)
@@ -338,6 +386,7 @@ export async function updateRouting(): Promise<void> {
       dashArray: '5, 8',
     }).addTo(map)
     routeStats.innerHTML = `<span class="text-amber-400">${count} stops ready</span>`
+    mobileRouteSummary.textContent = `${count} stops ready`
   } finally {
     routingSpinner.classList.add('hidden')
   }

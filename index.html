@@ -2,11 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <title>Route Planner → Apple Maps</title>
-
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
 
     <!-- Font Awesome -->
     <link
@@ -21,6 +21,7 @@
         z-index: 10;
       }
       .custom-marker {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -31,6 +32,14 @@
         box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
         border: 2px solid white;
         transition: transform 0.15s ease-in-out;
+      }
+      @media (pointer: coarse) {
+        .custom-marker::after {
+          content: '';
+          position: absolute;
+          inset: -10px;
+          border-radius: 9999px;
+        }
       }
       .custom-marker:hover {
         transform: scale(1.15);
@@ -101,101 +110,143 @@
     </style>
   </head>
   <body
-    class="bg-slate-900 text-slate-100 h-screen flex flex-col md:flex-row overflow-hidden font-sans"
+    class="bg-slate-900 text-slate-100 h-dvh flex flex-col md:flex-row overflow-hidden overscroll-none font-sans"
   >
-    <!-- Sidebar -->
+    <!-- Sidebar (Desktop) / Collapsible Bottom Sheet (Mobile) -->
     <aside
-      class="w-full md:w-96 bg-slate-950 border-r border-slate-800 flex flex-col z-20 shadow-2xl h-1/2 md:h-full"
+      id="sidebarSheet"
+      class="order-2 md:order-1 w-full md:w-96 bg-slate-950 border-t md:border-t-0 md:border-r border-slate-800 flex flex-col z-20 shadow-2xl md:h-full"
     >
+      <!-- Mobile Drag Handle -->
+      <div class="md:hidden pt-2 pb-0.5 flex justify-center">
+        <div class="w-10 h-1 rounded-full bg-slate-700"></div>
+      </div>
+
       <!-- Header -->
       <div
-        class="p-4 border-b border-slate-800 flex items-center justify-between"
+        class="px-4 py-2.5 md:p-4 border-b border-slate-800 flex items-center justify-between gap-2"
       >
-        <div class="flex items-center space-x-2">
-          <i class="fa-solid fa-route text-emerald-400 text-xl"></i>
-          <div>
+        <button
+          id="mobileSheetHeaderToggle"
+          type="button"
+          class="flex items-center space-x-2 text-left flex-1 min-w-0 md:pointer-events-none"
+          aria-expanded="false"
+          aria-controls="sheetBody"
+        >
+          <i class="fa-solid fa-route text-emerald-400 text-xl shrink-0"></i>
+          <div class="min-w-0">
             <h1
               class="font-bold text-base tracking-tight text-white leading-tight"
             >
               Route Planner
             </h1>
-            <p class="text-xs text-slate-400">
+            <p class="hidden md:block text-xs text-slate-400">
               Click map to route & export to Apple Maps
             </p>
+            <p
+              id="mobileRouteSummary"
+              class="md:hidden text-xs text-slate-400 truncate"
+            >
+              Tap map to place stops
+            </p>
+          </div>
+        </button>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            id="locateMeBtn"
+            title="Zoom to my location"
+            class="p-2.5 md:p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition text-sm"
+          >
+            <i class="fa-solid fa-location-crosshairs"></i>
+          </button>
+          <button
+            id="toggleSheetBtn"
+            type="button"
+            title="Expand or collapse route panel"
+            class="md:hidden p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition text-sm"
+            aria-expanded="false"
+            aria-controls="sheetBody"
+          >
+            <i id="toggleSheetIcon" class="fa-solid fa-chevron-up"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Body (Always visible on desktop, toggled on mobile) -->
+      <div id="sheetBody" class="hidden md:flex flex-1 flex-col min-h-0">
+        <!-- Search / Geocode Box -->
+        <div class="p-3 border-b border-slate-800 bg-slate-900/50">
+          <form id="searchForm" class="flex gap-1.5">
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Search city, address, or landmark..."
+              class="flex-1 bg-slate-800 border border-slate-700 px-3 py-2 md:py-1.5 rounded-lg text-base md:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              class="px-3.5 md:px-3 py-2 md:py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm transition"
+            >
+              <i class="fa-solid fa-magnifying-glass"></i>
+            </button>
+          </form>
+          <div
+            id="searchStatus"
+            class="text-xs text-slate-400 mt-1 hidden"
+          ></div>
+        </div>
+
+        <!-- Instructions / Stats Bar -->
+        <div
+          class="px-4 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs"
+        >
+          <div id="routeStats" class="text-slate-300 font-medium">
+            <span>Click the map to place stops</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button
+              id="undoBtn"
+              title="Undo last point"
+              disabled
+              class="px-2.5 py-1.5 md:px-2 md:py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800 rounded text-slate-300 text-xs transition"
+            >
+              <i class="fa-solid fa-rotate-left mr-1"></i>Undo
+            </button>
+            <button
+              id="clearBtn"
+              title="Clear all points"
+              disabled
+              class="px-2.5 py-1.5 md:px-2 md:py-1 bg-slate-800 hover:bg-red-950 hover:text-red-300 disabled:opacity-40 disabled:hover:bg-slate-800 rounded text-slate-300 text-xs transition"
+            >
+              <i class="fa-solid fa-trash-can mr-1"></i>Clear
+            </button>
           </div>
         </div>
-        <button
-          id="locateMeBtn"
-          title="Zoom to my location"
-          class="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition text-sm"
-        >
-          <i class="fa-solid fa-location-crosshairs"></i>
-        </button>
-      </div>
 
-      <!-- Search / Geocode Box -->
-      <div class="p-3 border-b border-slate-800 bg-slate-900/50">
-        <form id="searchForm" class="flex gap-1.5">
-          <input
-            id="searchInput"
-            type="text"
-            placeholder="Search city, address, or landmark..."
-            class="flex-1 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
-          />
-          <button
-            type="submit"
-            class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm transition"
-          >
-            <i class="fa-solid fa-magnifying-glass"></i>
-          </button>
-        </form>
-        <div id="searchStatus" class="text-xs text-slate-400 mt-1 hidden"></div>
-      </div>
-
-      <!-- Instructions / Stats Bar -->
-      <div
-        class="px-4 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs"
-      >
-        <div id="routeStats" class="text-slate-300 font-medium">
-          <span>Click the map to place stops</span>
-        </div>
-        <div class="flex items-center gap-1">
-          <button
-            id="undoBtn"
-            title="Undo last point"
-            disabled
-            class="px-2 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800 rounded text-slate-300 text-xs transition"
-          >
-            <i class="fa-solid fa-rotate-left mr-1"></i>Undo
-          </button>
-          <button
-            id="clearBtn"
-            title="Clear all points"
-            disabled
-            class="px-2 py-1 bg-slate-800 hover:bg-red-950 hover:text-red-300 disabled:opacity-40 disabled:hover:bg-slate-800 rounded text-slate-300 text-xs transition"
-          >
-            <i class="fa-solid fa-trash-can mr-1"></i>Clear
-          </button>
-        </div>
-      </div>
-
-      <!-- Waypoints List (Scrollable) -->
-      <div class="flex-1 overflow-y-auto p-3 space-y-2" id="waypointsContainer">
+        <!-- Waypoints List (Scrollable) -->
         <div
-          id="emptyState"
-          class="text-center py-10 px-4 text-slate-500 text-sm"
+          class="flex-1 overflow-y-auto p-3 space-y-2 min-h-0"
+          id="waypointsContainer"
         >
-          <i class="fa-solid fa-map-pin text-3xl mb-2 text-slate-600"></i>
-          <p>No waypoints yet.</p>
-          <p class="text-xs text-slate-500 mt-1">
-            Click anywhere on the map to add your start location and stops.
-          </p>
+          <div
+            id="emptyState"
+            class="text-center py-6 md:py-10 px-4 text-slate-500 text-sm"
+          >
+            <i class="fa-solid fa-map-pin text-3xl mb-2 text-slate-600"></i>
+            <p>No waypoints yet.</p>
+            <p class="text-xs text-slate-500 mt-1">
+              Tap anywhere on the map to add your start location and stops.
+            </p>
+          </div>
+          <ul id="waypointList" class="space-y-1.5"></ul>
         </div>
-        <ul id="waypointList" class="space-y-1.5"></ul>
       </div>
 
       <!-- Actions / Export Panel -->
-      <div class="p-4 bg-slate-900 border-t border-slate-800 space-y-2.5">
+      <div
+        class="p-3 md:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-4 bg-slate-900 border-t border-slate-800 space-y-2.5"
+      >
         <!-- Primary Open Apple Maps Button -->
         <button
           id="openAppleMapsBtn"
@@ -207,12 +258,15 @@
         </button>
 
         <!-- Secondary Export Row -->
-        <div class="grid grid-cols-3 gap-2">
+        <div
+          id="secondaryExportRow"
+          class="hidden md:grid grid-cols-2 md:grid-cols-3 gap-2"
+        >
           <button
             id="qrCodeBtn"
             disabled
             title="Show QR Code for iPhone"
-            class="py-2 px-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs rounded-lg flex flex-col items-center justify-center gap-1 transition"
+            class="hidden md:flex py-2 px-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs rounded-lg flex-col items-center justify-center gap-1 transition"
           >
             <i class="fa-solid fa-qrcode text-sm"></i>
             <span>QR Code</span>
@@ -239,20 +293,20 @@
           </button>
         </div>
 
-        <div class="text-[11px] text-slate-500 text-center">
+        <div class="hidden md:block text-[11px] text-slate-500 text-center">
           Tip: Drag pins on map to adjust position
         </div>
       </div>
     </aside>
 
     <!-- Main Map Container -->
-    <main class="flex-1 relative h-1/2 md:h-full">
+    <main class="order-1 md:order-2 flex-1 relative min-h-0 md:h-full">
       <div id="map"></div>
 
       <!-- Floating Curvature Control & Status -->
       <div
         id="curvatureControl"
-        class="absolute top-4 left-4 z-[500] flex flex-col gap-2 max-w-xs"
+        class="absolute top-3 left-3 md:top-4 md:left-4 z-[500] flex flex-col gap-2 max-w-[calc(100vw-1.5rem)] sm:max-w-xs"
       >
         <div
           class="bg-slate-900/95 border border-slate-700/80 rounded-xl shadow-xl backdrop-blur-md p-1.5 flex items-center gap-1.5"
@@ -350,7 +404,7 @@
       <!-- Routing Loading Spinner Overlay -->
       <div
         id="routingSpinner"
-        class="hidden absolute top-4 right-4 z-[500] bg-slate-900/90 border border-slate-700 text-white px-3 py-1.5 rounded-full shadow-lg flex items-center gap-2 text-xs"
+        class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 md:bottom-auto md:left-auto md:translate-x-0 md:top-4 md:right-4 z-[500] bg-slate-900/90 border border-slate-700 text-white px-3 py-1.5 rounded-full shadow-lg flex items-center gap-2 text-xs whitespace-nowrap"
       >
         <i class="fa-solid fa-circle-notch fa-spin text-emerald-400"></i>
         <span>Snapping to roads...</span>
