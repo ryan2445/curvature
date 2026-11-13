@@ -591,7 +591,7 @@ curvatureFileInput.addEventListener('change', async (e) => {
 curvatureReloadBundledBtn.addEventListener('click', async () => {
   const ok = await curvatureController.loadBundledDataset()
   if (ok) {
-    alert('Precomputed Sierra / Lake Tahoe curvature dataset loaded!')
+    alert('Precomputed default dataset loaded!')
   } else {
     alert('Failed to load bundled dataset. Check console for details.')
   }

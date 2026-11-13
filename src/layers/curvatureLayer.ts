@@ -171,7 +171,7 @@ export class CurvatureHeatmapController {
         currentMsg =
           totalCurveSegments > 0
             ? `${totalCurveSegments.toLocaleString()} curve segments active`
-            : 'No curves in this area. Import .geojson or pan to Lake Tahoe / Sierra.'
+            : 'No curves in this area. Import .geojson.'
       }
     }
 
