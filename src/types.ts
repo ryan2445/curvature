@@ -1,19 +1,8 @@
-import type * as L from 'leaflet'
-
 export interface Waypoint {
   id: string
   lat: number
   lng: number
   name: string
-  marker: L.Marker
-}
-
-export interface RouteState {
-  waypoints: Waypoint[]
-  routeGeoJSON: GeoJSON.Geometry | null
-  routePolylineLayer: L.Layer | null
-  distanceKm: number
-  durationSec: number
 }
 
 export interface OSRMRouteResponse {
