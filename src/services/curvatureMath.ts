@@ -114,21 +114,6 @@ export function intensityToLevel(intensity: number): number {
   return 0
 }
 
-export function levelToLabel(level: number): string {
-  switch (level) {
-    case 4:
-      return 'Hairpin (< 40m radius)'
-    case 3:
-      return 'Twisty (40m - 100m radius)'
-    case 2:
-      return 'Moderate (100m - 250m radius)'
-    case 1:
-      return 'Sweeping (250m - 450m radius)'
-    default:
-      return 'Straight / Gentle'
-  }
-}
-
 /**
  * Analyzes a sequence of [lat, lon] coordinates along a road and extracts curvature points.
  */

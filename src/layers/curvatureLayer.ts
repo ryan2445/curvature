@@ -17,7 +17,6 @@ import {
   ingestCurvatureGeoJson,
   type CurvatureGeoJson,
 } from '../services/precomputedCurvatureService'
-import { levelToLabel } from '../services/curvatureMath'
 
 export type CurvatureStatus =
   'off' | 'zoom-required' | 'loading' | 'ready' | 'error'
@@ -139,7 +138,6 @@ export class CurvatureHeatmapController {
       this.updateZoomStyles()
       this.handleMapMove()
     })
-    this.map.on('click', (e) => this.handleMapClick(e))
   }
 
   public subscribe(listener: CurvatureStateListener): () => void {
@@ -448,68 +446,6 @@ export class CurvatureHeatmapController {
     }
 
     void this.notify()
-  }
-
-  /**
-   * Click handler to inspect road curvature details on click.
-   */
-  private handleMapClick(e: L.LeafletMouseEvent): void {
-    if (!this.isEnabled) return
-
-    const clickLatLng = e.latlng
-    const thresholdDeg = 0.003 // ~300 meters
-
-    let closest: CurvatureRoadPolyline | null = null
-    let minDistSq = Infinity
-
-    for (const p of this.loadedPolylines) {
-      if (p.level === 0) continue // Skip straight connectors
-      for (const [lat, lng] of p.coords) {
-        const dLat = lat - clickLatLng.lat
-        const dLng = lng - clickLatLng.lng
-        const distSq = dLat * dLat + dLng * dLng
-        if (distSq < thresholdDeg * thresholdDeg && distSq < minDistSq) {
-          minDistSq = distSq
-          closest = p
-        }
-      }
-    }
-
-    if (closest) {
-      const color =
-        PURPLE_CURVATURE_COLORS[
-          closest.level as keyof typeof PURPLE_CURVATURE_COLORS
-        ] || '#a855f7'
-      const label = levelToLabel(closest.level)
-      const popupContent = `
-        <div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; line-height: 1.4; color: #f8fafc; min-width: 170px;">
-          <div style="font-weight: 700; font-size: 13px; color: #ffffff; margin-bottom: 3px;">
-            ${closest.name || 'Curved Road Segment'}
-          </div>
-          <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
-            <span style="display: inline-block; width: 10px; height: 10px; border-radius: 9999px; background-color: ${color};"></span>
-            <span style="font-weight: 600; color: #e9d5ff;">${label}</span>
-          </div>
-          ${
-            closest.curvature
-              ? `<div style="color: #94a3b8; font-size: 11px;">Curvature rating: <span style="color: #f1f5f9; font-family: monospace;">${closest.curvature}</span></div>`
-              : ''
-          }
-          ${
-            closest.highway
-              ? `<div style="color: #94a3b8; font-size: 11px;">Type: <span style="color: #cbd5e1;">${closest.highway}</span></div>`
-              : ''
-          }
-        </div>
-      `
-      L.popup({
-        className: 'dark-curvature-popup',
-        closeButton: true,
-      })
-        .setLatLng(clickLatLng)
-        .setContent(popupContent)
-        .openOn(this.map)
-    }
   }
 }
 
