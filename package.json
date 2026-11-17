@@ -11,7 +11,8 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
     "generate:curvature": "node --experimental-strip-types scripts/generateCurvatureDataset.ts",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "deploy:pi": "npm run build && rsync -avz --delete dist/ ryan@raspberrypi.local:/var/www/route-to-apple-maps/"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
