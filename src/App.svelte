@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   import L from 'leaflet'
   import type { Waypoint } from './types'
   import { CurvatureHeatmapController } from './layers/curvatureLayer'
@@ -16,7 +17,7 @@
   let mapEl: HTMLDivElement
   let map: L.Map | null = null
   let routePolylineLayer: L.Layer | null = null
-  const markers = new Map<string, L.Marker>()
+  const markers = new SvelteMap<string, L.Marker>()
 
   let waypoints = $state<Waypoint[]>([])
   let distanceKm = $state(0)

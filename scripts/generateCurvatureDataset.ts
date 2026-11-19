@@ -150,7 +150,7 @@ Options:
 
   let centerLat: number
   let centerLon: number
-  let locationLabel = ''
+  let locationLabel: string
 
   if (options.lat && options.lon) {
     centerLat = parseFloat(String(options.lat))
@@ -165,7 +165,7 @@ Options:
   }
 
   const radiusMiles = options.radius ? parseFloat(String(options.radius)) : 250
-  const minCurvature = options.hasOwnProperty('min-curvature')
+  const minCurvature = Object.hasOwn(options, 'min-curvature')
     ? parseInt(String(options['min-curvature']), 10)
     : 400
   const chunkSize = options['chunk-size']
