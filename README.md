@@ -36,3 +36,13 @@ This runs the TypeScript compiler (`tsc`) and builds the optimized static bundle
 ```bash
 npm run typecheck
 ```
+
+## Linting & Formatting
+
+Uses ESLint and Prettier (configured in `eslint.config.js` and `.prettierrc`).
+
+```bash
+npm run lint          # Lint with ESLint
+npm run format        # Format with Prettier
+npm run format:check  # Check Prettier formatting
+```
