@@ -11,7 +11,7 @@ Built with **Leaflet**, **OpenStreetMap**, and **OSRM** (free road-routing API).
 ### 1. Install Dependencies
 
 ```bash
-cd route-to-apple-maps
+cd curvature
 npm install
 ```
 

@@ -335,7 +335,7 @@ out geom;
   const geojson = {
     type: 'FeatureCollection',
     metadata: {
-      generator: 'route-to-apple-maps precomputed curvature',
+      generator: 'curvature precomputed curvature',
       region: `Radius ${radiusMiles}mi around ${centerLat.toFixed(3)},${centerLon.toFixed(3)}`,
       bbox: [west, south, east, north],
       featureCount: features.length,

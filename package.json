@@ -1,5 +1,5 @@
 {
-  "name": "route-to-apple-maps",
+  "name": "curvature",
   "version": "1.0.0",
   "private": true,
   "description": "Plot driving routes using coordinates and export them straight to Apple Maps",
@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "deploy:pi": "npm run build && rsync -avz --delete dist/ ryan@raspberrypi.local:/var/www/route-to-apple-maps/"
+    "deploy:pi": "npm run build && rsync -avz --delete dist/ ryan@raspberrypi.local:/var/www/curvature/"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
