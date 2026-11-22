@@ -32,9 +32,7 @@ export async function fetchOsrmRoute(waypoints: Waypoint[]): Promise<{
   distanceKm: number
   durationSec: number
 }> {
-  const coordinatesString = waypoints
-    .map((wp) => `${wp.lng},${wp.lat}`)
-    .join(';')
+  const coordinatesString = waypoints.map((wp) => `${wp.lng},${wp.lat}`).join(';')
 
   const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordinatesString}?overview=full&geometries=geojson`
   const res = await fetch(osrmUrl)
@@ -55,9 +53,7 @@ export async function fetchOsrmRoute(waypoints: Waypoint[]): Promise<{
 /**
  * Search for a place using Nominatim geocoding.
  */
-export async function searchNominatim(
-  query: string
-): Promise<NominatimResult | null> {
+export async function searchNominatim(query: string): Promise<NominatimResult | null> {
   const res = await fetch(
     `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`
   )

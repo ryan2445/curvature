@@ -1,8 +1,5 @@
 <script lang="ts">
-  import type {
-    CurvatureHeatmapController,
-    CurvatureStatus,
-  } from '../layers/curvatureLayer'
+  import type { CurvatureHeatmapController, CurvatureStatus } from '../layers/curvatureLayer'
 
   interface Props {
     controller: CurvatureHeatmapController | null
@@ -14,7 +11,6 @@
   let status = $state<CurvatureStatus>('off')
   let message = $state('Curvature polylines active across zoom levels.')
   let cachedCount = $state(0)
-  let fileInput = $state<HTMLInputElement | null>(null)
 
   $effect(() => {
     if (!controller) return
@@ -42,48 +38,6 @@
   function handleToggle() {
     if (!controller) return
     active = controller.toggle()
-  }
-
-  async function handleClearCache() {
-    if (!controller) return
-    if (
-      window.confirm(
-        'Clear all cached road curvature tiles from this device? New data will be fetched on demand.'
-      )
-    ) {
-      await controller.clearAllCache()
-    }
-  }
-
-  async function handleFileChange(e: Event) {
-    if (!controller) return
-    const target = e.target as HTMLInputElement
-    const file = target.files?.[0]
-    if (!file) return
-
-    try {
-      const res = await controller.loadPrecomputedFile(file)
-      alert(
-        `Successfully imported ${file.name}!\n${res.totalPoints.toLocaleString()} curve segments across ${res.tilesCreated} tiles loaded.`
-      )
-    } catch (err) {
-      console.error('Import failed:', err)
-      alert(
-        `Failed to parse GeoJSON file: ${err instanceof Error ? err.message : String(err)}`
-      )
-    } finally {
-      target.value = ''
-    }
-  }
-
-  async function handleReloadBundled() {
-    if (!controller) return
-    const ok = await controller.loadBundledDataset()
-    if (ok) {
-      alert('Precomputed default dataset loaded!')
-    } else {
-      alert('Failed to load bundled dataset. Check console for details.')
-    }
   }
 </script>
 
@@ -114,15 +68,6 @@
         {/if}
         {badgeText}
       </div>
-
-      <button
-        type="button"
-        onclick={handleClearCache}
-        class="p-1.5 text-slate-400 hover:text-red-400 text-xs rounded transition"
-        title="Clear cached curvature data from device"
-      >
-        <i class="fa-solid fa-trash-can"></i>
-      </button>
     {/if}
   </div>
 
@@ -138,7 +83,8 @@
           Road Curvature
         </span>
         <span class="text-[10px] text-slate-500 font-mono font-normal">
-          {cachedCount} {cachedCount === 1 ? 'tile' : 'tiles'} cached
+          {cachedCount}
+          {cachedCount === 1 ? 'tile' : 'tiles'} in RAM
         </span>
       </div>
 
@@ -155,38 +101,6 @@
 
       <div class="text-[10px] text-slate-400 mt-1.5 border-t border-slate-800 pt-1">
         {message}
-      </div>
-
-      <div
-        class="mt-2 pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[10px]"
-      >
-        <button
-          type="button"
-          onclick={() => fileInput?.click()}
-          class="text-purple-400 hover:text-purple-300 flex items-center gap-1 transition"
-          title="Import RoadCurvature .geojson dataset"
-        >
-          <i class="fa-solid fa-file-arrow-up"></i>
-          <span>Import .geojson</span>
-        </button>
-
-        <input
-          bind:this={fileInput}
-          type="file"
-          accept=".geojson,.json"
-          onchange={handleFileChange}
-          class="hidden"
-        />
-
-        <button
-          type="button"
-          onclick={handleReloadBundled}
-          class="text-slate-400 hover:text-slate-200 flex items-center gap-1 transition"
-          title="Load default dataset"
-        >
-          <i class="fa-solid fa-cloud-arrow-down"></i>
-          <span>Load Default Data</span>
-        </button>
       </div>
     </div>
   {/if}

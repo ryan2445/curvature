@@ -1,10 +1,6 @@
 <script lang="ts">
   import type { Waypoint } from '../types'
-  import {
-    formatDuration,
-    formatMiles,
-    searchNominatim,
-  } from '../services/routeService'
+  import { formatDuration, formatMiles, searchNominatim } from '../services/routeService'
 
   interface Props {
     waypoints: Waypoint[]
@@ -105,9 +101,7 @@
   </div>
 
   <!-- Header -->
-  <div
-    class="px-4 py-2.5 md:p-4 border-b border-slate-800 flex items-center justify-between gap-2"
-  >
+  <div class="px-4 py-2.5 md:p-4 border-b border-slate-800 flex items-center justify-between gap-2">
     <button
       type="button"
       onclick={onToggleMobileSheet}
@@ -117,9 +111,7 @@
     >
       <i class="fa-solid fa-route text-emerald-400 text-xl shrink-0"></i>
       <div class="min-w-0">
-        <h1 class="font-bold text-base tracking-tight text-white leading-tight">
-          Route Planner
-        </h1>
+        <h1 class="font-bold text-base tracking-tight text-white leading-tight">Route Planner</h1>
         <p class="hidden md:block text-xs text-slate-400">
           Click map to route & export to Apple Maps
         </p>
@@ -146,9 +138,7 @@
         aria-expanded={isMobileSheetExpanded}
         aria-controls="sheetBody"
       >
-        <i
-          class={`fa-solid ${isMobileSheetExpanded ? 'fa-chevron-down' : 'fa-chevron-up'}`}
-        ></i>
+        <i class={`fa-solid ${isMobileSheetExpanded ? 'fa-chevron-down' : 'fa-chevron-up'}`}></i>
       </button>
     </div>
   </div>
@@ -237,16 +227,8 @@
           {#each waypoints as wp, idx (wp.id)}
             {@const isStart = idx === 0}
             {@const isEnd = idx === count - 1 && count > 1}
-            {@const badgeClass = isStart
-              ? 'bg-emerald-600'
-              : isEnd
-                ? 'bg-red-600'
-                : 'bg-blue-600'}
-            {@const badgeLabel = isStart
-              ? 'Start'
-              : isEnd
-                ? 'End'
-                : idx.toString()}
+            {@const badgeClass = isStart ? 'bg-emerald-600' : isEnd ? 'bg-red-600' : 'bg-blue-600'}
+            {@const badgeLabel = isStart ? 'Start' : isEnd ? 'End' : idx.toString()}
 
             <li
               class="bg-slate-800/80 border border-slate-700/60 rounded-lg p-2.5 flex items-center justify-between text-xs hover:border-slate-600 transition"

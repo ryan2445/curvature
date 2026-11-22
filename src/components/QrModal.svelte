@@ -45,13 +45,8 @@
     <div
       class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4"
     >
-      <div
-        class="flex items-center justify-between pb-2 border-b border-slate-800"
-      >
-        <h3
-          id="qr-modal-title"
-          class="font-semibold text-white flex items-center gap-2 text-base"
-        >
+      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+        <h3 id="qr-modal-title" class="font-semibold text-white flex items-center gap-2 text-base">
           <i class="fa-brands fa-apple text-emerald-400"></i> Open on iPhone
         </h3>
         <button
@@ -65,8 +60,8 @@
       </div>
 
       <p class="text-xs text-slate-300">
-        Scan this QR code with your iPhone camera to instantly start driving
-        navigation in Apple Maps or CarPlay.
+        Scan this QR code with your iPhone camera to instantly start driving navigation in Apple
+        Maps or CarPlay.
       </p>
 
       <div

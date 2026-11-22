@@ -11,6 +11,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
     "generate:curvature": "node --experimental-strip-types scripts/generateCurvatureDataset.ts",
+    "generate:curvature:tiles": "node --experimental-strip-types scripts/generateCurvatureTiles.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

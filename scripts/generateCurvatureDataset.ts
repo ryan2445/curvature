@@ -11,7 +11,7 @@
  *   --radius <miles>       Distance in miles from center (default: 250 for 500x500 mi area)
  *   --min-curvature <num>  Minimum road curvature score to include (default: 300, 0 for all)
  *   --chunk-size <deg>     Sub-grid chunk size in degrees for Overpass queries (default: 0.8)
- *   --output <path>        Output GeoJSON path (default: public/data/curvature/default.geojson)
+ *   --output <path>        Output GeoJSON path (default: public/data/curvature/curvature.geojson)
  *   --dry-run              Print bounding box, grid plan, and estimates without fetching
  */
 
@@ -88,10 +88,7 @@ async function detectUserLocation(): Promise<{
   return { lat: 39.44167, lon: -119.75231, city: 'Reno, NV (fallback)' }
 }
 
-async function queryOverpassWithRetry(
-  query: string,
-  retries = 3
-): Promise<OverpassResponse> {
+async function queryOverpassWithRetry(query: string, retries = 3): Promise<OverpassResponse> {
   let lastErr: unknown
 
   for (let attempt = 0; attempt < retries; attempt++) {
@@ -107,9 +104,7 @@ async function queryOverpassWithRetry(
       if (res.ok) {
         return (await res.json()) as OverpassResponse
       }
-      console.warn(
-        `[Overpass] ${endpoint} returned status ${res.status}, retrying...`
-      )
+      console.warn(`[Overpass] ${endpoint} returned status ${res.status}, retrying...`)
     } catch (err) {
       lastErr = err
       console.warn(
@@ -121,9 +116,7 @@ async function queryOverpassWithRetry(
     await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)))
   }
 
-  throw new Error(
-    `Failed to query Overpass after ${retries} attempts: ${String(lastErr)}`
-  )
+  throw new Error(`Failed to query Overpass after ${retries} attempts: ${String(lastErr)}`)
 }
 
 async function main() {
@@ -142,7 +135,7 @@ Options:
   --radius <miles>         Radius in miles (default: 250 for a 500x500 mi square)
   --min-curvature <number> Minimum road curvature score (default: 300, 0 for all)
   --chunk-size <degrees>   Chunk tile width in degrees (default: 0.8)
-  --output <path>          Output file path (default: public/data/curvature/default.geojson)
+  --output <path>          Output file path (default: public/data/curvature/curvature.geojson)
   --dry-run                Show coordinates, bounds, and chunk plan without querying
 `)
     return
@@ -168,12 +161,10 @@ Options:
   const minCurvature = Object.hasOwn(options, 'min-curvature')
     ? parseInt(String(options['min-curvature']), 10)
     : 400
-  const chunkSize = options['chunk-size']
-    ? parseFloat(String(options['chunk-size']))
-    : 1.2
+  const chunkSize = options['chunk-size'] ? parseFloat(String(options['chunk-size'])) : 1.2
   const outFile = options.output
     ? String(options.output)
-    : path.resolve('public/data/curvature/default.geojson')
+    : path.resolve('public/data/curvature/curvature.geojson')
 
   // Earth distance conversions
   // 1 degree latitude ≈ 69 miles
@@ -225,9 +216,7 @@ Options:
     return
   }
 
-  const concurrency = options.concurrency
-    ? parseInt(String(options.concurrency), 10)
-    : 2
+  const concurrency = options.concurrency ? parseInt(String(options.concurrency), 10) : 2
   console.log(`Starting download with concurrency = ${concurrency}...\n`)
 
   const seenWayIds = new Set<number>()
@@ -272,10 +261,7 @@ out geom;
         const curvePoints = extractCurvaturePoints(way.geometry)
         if (curvePoints.length === 0) continue
 
-        const totalIntensity = curvePoints.reduce(
-          (acc, pt) => acc + pt.intensity,
-          0
-        )
+        const totalIntensity = curvePoints.reduce((acc, pt) => acc + pt.intensity, 0)
         const curvatureScore = Math.round(totalIntensity * 100)
 
         if (curvatureScore < minCurvature) continue
@@ -292,11 +278,7 @@ out geom;
             highway: way.tags?.highway,
             surface: way.tags?.surface || 'paved',
             curvature: curvatureScore,
-            curve_points: curvePoints.map((pt) => [
-              pt.lat,
-              pt.lng,
-              pt.intensity,
-            ]),
+            curve_points: curvePoints.map((pt) => [pt.lat, pt.lng, pt.intensity]),
           },
           geometry: {
             type: 'LineString',
@@ -354,9 +336,7 @@ out geom;
   console.log(`Successfully generated: ${outFile}`)
   console.log(`- Roads with curves:   ${features.length.toLocaleString()}`)
   console.log(`- Total curve points:  ${totalCurvePoints.toLocaleString()}`)
-  console.log(
-    `- Final File Size:     ${(stat.size / 1024 / 1024).toFixed(2)} MB`
-  )
+  console.log(`- Final File Size:     ${(stat.size / 1024 / 1024).toFixed(2)} MB`)
   console.log('============================================================\n')
 }
 

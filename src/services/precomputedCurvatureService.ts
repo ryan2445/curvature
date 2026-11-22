@@ -1,131 +1,92 @@
 /**
- * Service for ingesting pre-computed RoadCurvature GeoJSON datasets
- * directly into the spatial IndexedDB cache as polyline segments.
+ * Service for fetching pre-segmented RoadCurvature tile files and manifest.
+ * Relies on browser HTTP caching for disk persistence.
  */
 
-import {
-  getGridKey,
-  setCachedTile,
-  type CurvatureRoadPolyline,
-} from './curvatureCache'
-import { segmentCoordinatesByCurvature } from './curvatureMath'
+import { getCachedTile, setCachedTile, type CurvatureRoadPolyline } from './curvatureCache'
 
-export interface PrecomputedDatasetMetadata {
-  region?: string
-  featureCount?: number
-  totalCurvePoints?: number
-  generatedAt?: string
+export interface CurvatureManifest {
+  version: number
+  tileSizeDeg: number
+  minCurvature: number
+  generatedAt: string
+  tileCount: number
+  tiles: string[]
 }
 
-export interface CurvatureGeoJsonFeature {
-  type: 'Feature'
-  id?: string | number
-  properties?: {
-    osm_id?: number | string
-    name?: string
-    curvature?: number
-    highway?: string
-    surface?: string
-    curve_points?: Array<[number, number, number]> // [lat, lng, intensity]
-    [key: string]: unknown
-  }
-  geometry: {
-    type: 'LineString' | 'MultiLineString'
-    coordinates: number[][] | number[][][] // [lon, lat]
-  }
+interface CompactTileSegment {
+  l: number
+  c: Array<[number, number]>
 }
 
-export interface CurvatureGeoJson {
-  type: 'FeatureCollection'
-  metadata?: PrecomputedDatasetMetadata
-  features: CurvatureGeoJsonFeature[]
-}
+let cachedManifest: CurvatureManifest | null = null
+let availableTileSet: Set<string> | null = null
+let manifestPromise: Promise<CurvatureManifest | null> | null = null
 
 /**
- * Ingests a RoadCurvature GeoJSON FeatureCollection into spatial tiles of polylines
- * and saves them into the persistent IndexedDB cache.
+ * Loads the curvature tile manifest once per session.
  */
-export async function ingestCurvatureGeoJson(
-  geojson: CurvatureGeoJson
-): Promise<{ tilesCreated: number; totalPoints: number }> {
-  const tileMap = new Map<string, CurvatureRoadPolyline[]>()
-  let totalSegments = 0
+export async function loadCurvatureManifest(): Promise<{
+  manifest: CurvatureManifest
+  availableTiles: Set<string>
+} | null> {
+  if (cachedManifest && availableTileSet) {
+    return { manifest: cachedManifest, availableTiles: availableTileSet }
+  }
 
-  for (const feature of geojson.features) {
-    if (!feature.geometry) continue
-
-    let lineStrings: number[][][] = []
-    if (feature.geometry.type === 'LineString') {
-      lineStrings = [feature.geometry.coordinates as number[][]]
-    } else if (feature.geometry.type === 'MultiLineString') {
-      lineStrings = feature.geometry.coordinates as number[][][]
-    }
-
-    const name = feature.properties?.name
-    const curvature = feature.properties?.curvature
-    const highway = feature.properties?.highway
-    const curvePoints = feature.properties?.curve_points
-
-    for (const coords of lineStrings) {
-      if (coords.length < 2) continue
-
-      const latLonCoords = coords.map(([lon, lat]) => ({ lat, lon }))
-      const segments = segmentCoordinatesByCurvature(latLonCoords, curvePoints)
-
-      for (const seg of segments) {
-        // Group each segment into a tile based on its midpoint
-        const midIdx = Math.floor(seg.coords.length / 2)
-        const [midLat, midLng] = seg.coords[midIdx]
-        const key = getGridKey(midLat, midLng)
-
-        if (!tileMap.has(key)) {
-          tileMap.set(key, [])
+  if (!manifestPromise) {
+    manifestPromise = (async () => {
+      try {
+        const res = await fetch('/data/curvature/manifest.json')
+        if (!res.ok) {
+          console.warn('Curvature manifest not found:', res.statusText)
+          return null
         }
-
-        tileMap.get(key)!.push({
-          coords: seg.coords,
-          level: seg.level,
-          intensity: seg.intensity,
-          name,
-          curvature,
-          highway,
-        })
-        totalSegments++
+        const data = (await res.json()) as CurvatureManifest
+        cachedManifest = data
+        availableTileSet = new Set(data.tiles)
+        return data
+      } catch (err) {
+        console.warn('Failed to load curvature manifest:', err)
+        return null
+      } finally {
+        manifestPromise = null
       }
-    }
+    })()
   }
 
-  // Persist each grid cell into IndexedDB
-  for (const [key, polylines] of tileMap.entries()) {
-    await setCachedTile(key, polylines)
-  }
-
-  return {
-    tilesCreated: tileMap.size,
-    totalPoints: totalSegments,
-  }
+  const manifest = await manifestPromise
+  if (!manifest || !availableTileSet) return null
+  return { manifest, availableTiles: availableTileSet }
 }
 
 /**
- * Loads the bundled default pre-computed curvature dataset
- * if available in public/data/curvature/.
+ * Fetches a single pre-segmented curvature tile and stores it in the bounded LRU cache.
  */
-export async function loadBundledCurvatureDataset(): Promise<boolean> {
-  try {
-    const res = await fetch('/data/curvature/default.geojson')
-    if (!res.ok) {
-      console.warn('Bundled curvature dataset not found:', res.statusText)
-      return false
-    }
+export async function fetchCurvatureTile(
+  key: string,
+  version: number,
+  signal?: AbortSignal
+): Promise<CurvatureRoadPolyline[] | null> {
+  const memHit = getCachedTile(key)
+  if (memHit) return memHit
 
-    const geojson = (await res.json()) as CurvatureGeoJson
-    const result = await ingestCurvatureGeoJson(geojson)
-    console.info(
-      `Loaded bundled curvature dataset: ${result.totalPoints.toLocaleString()} polyline segments across ${result.tilesCreated} tiles.`
-    )
-    return true
-  } catch (err) {
-    console.warn('Failed to load bundled curvature dataset:', err)
-    return false
+  const res = await fetch(`/data/curvature/tiles/${key}.json?v=${version}`, {
+    signal,
+  })
+  if (!res.ok) {
+    if (res.status !== 404) {
+      console.warn(`Failed to fetch curvature tile ${key}: ${res.status}`)
+    }
+    return null
   }
+
+  const raw = (await res.json()) as CompactTileSegment[]
+  const polylines: CurvatureRoadPolyline[] = raw.map((seg) => ({
+    level: seg.l,
+    coords: seg.c,
+  }))
+
+  setCachedTile(key, polylines)
+  return polylines
 }

@@ -1,28 +1,77 @@
 /**
  * Controller for the Road Curvature Polyline Layer.
- * Renders crisp, zoom-adaptive polylines colored by curvature intensity using a purple heat scale.
- * Eliminates blurry heatmap washouts when zoomed out.
+ * Fetches pre-segmented 1x1 degree tiles on demand, relies on browser HTTP caching,
+ * and bounds active rendered polylines and in-memory tiles.
  */
 
 import L from 'leaflet'
 import {
-  getGridKeysForBounds,
+  DEFAULT_TILE_SIZE_DEG,
   getCachedTile,
-  clearCurvatureCache,
-  getCacheStats,
+  getMemoryCacheCount,
+  getTileKeysForBounds,
   type CurvatureRoadPolyline,
 } from '../services/curvatureCache'
-import {
-  loadBundledCurvatureDataset,
-  ingestCurvatureGeoJson,
-  type CurvatureGeoJson,
-} from '../services/precomputedCurvatureService'
+import { fetchCurvatureTile, loadCurvatureManifest } from '../services/precomputedCurvatureService'
 
-export type CurvatureStatus =
-  'off' | 'zoom-required' | 'loading' | 'ready' | 'error'
+export type CurvatureStatus = 'off' | 'zoom-required' | 'loading' | 'ready' | 'error'
 
 export interface CurvatureStateListener {
   (status: CurvatureStatus, message: string, cachedCount: number): void
+}
+
+const MAX_ACTIVE_TILES = 120
+const MAX_RENDERED_POLYLINES = 80000
+const RENDER_BOUNDS_PAD = 0.15
+const TILE_FETCH_CONCURRENCY = 4
+const INCREMENTAL_RENDER_INTERVAL_MS = 100
+
+function parseTileCoords(key: string): [number, number] | null {
+  const sep = key.indexOf('_')
+  if (sep === -1) return null
+  const lat = Number(key.slice(0, sep))
+  const lng = Number(key.slice(sep + 1))
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  return [lat, lng]
+}
+
+function sortKeysByDistanceToCenter(
+  keys: string[],
+  centerLat: number,
+  centerLng: number,
+  tileSizeDeg: number
+): string[] {
+  return keys.slice().sort((a, b) => {
+    const ca = parseTileCoords(a)
+    const cb = parseTileCoords(b)
+    if (!ca || !cb) return 0
+    const daLat = (ca[0] + 0.5) * tileSizeDeg - centerLat
+    const daLng = (ca[1] + 0.5) * tileSizeDeg - centerLng
+    const dbLat = (cb[0] + 0.5) * tileSizeDeg - centerLat
+    const dbLng = (cb[1] + 0.5) * tileSizeDeg - centerLng
+    return daLat * daLat + daLng * daLng - (dbLat * dbLat + dbLng * dbLng)
+  })
+}
+
+/**
+ * Deterministically samples `targetCount` items evenly across `items` (Bresenham stride),
+ * preserving uniform spatial coverage across all tiles when a curvature level exceeds budget.
+ */
+function downsampleUniform<T>(items: T[], targetCount: number): T[] {
+  const total = items.length
+  if (targetCount >= total) return items
+  if (targetCount <= 0) return []
+
+  const sampled: T[] = []
+  let acc = 0
+  for (let i = 0; i < total; i++) {
+    acc += targetCount
+    if (acc >= total) {
+      acc -= total
+      sampled.push(items[i])
+    }
+  }
+  return sampled
 }
 
 /**
@@ -114,8 +163,9 @@ function getStylesForZoom(zoom: number): ZoomStyle {
 export class CurvatureHeatmapController {
   private map: L.Map
   private isEnabled = false
-  private minZoom = 8
+  private minZoom = 10
   private debounceTimer: number | null = null
+  private fetchAbortController: AbortController | null = null
 
   // Leaflet rendering layers
   private canvasRenderer: L.Canvas | null = null
@@ -126,9 +176,10 @@ export class CurvatureHeatmapController {
   private twistyPolyline: L.Polyline | null = null
   private hairpinPolyline: L.Polyline | null = null
 
-  // Data caches
-  private loadedPolylines: CurvatureRoadPolyline[] = []
-  private activeKeys = new Set<string>()
+  // Bounded active tiles currently visible in the viewport
+  private activeTiles = new Map<string, CurvatureRoadPolyline[]>()
+  private tileSizeDeg = DEFAULT_TILE_SIZE_DEG
+  private renderedCurveCount = 0
   private listeners: CurvatureStateListener[] = []
 
   constructor(map: L.Map) {
@@ -148,14 +199,13 @@ export class CurvatureHeatmapController {
     }
   }
 
-  private async notify(status?: CurvatureStatus, msg?: string): Promise<void> {
-    const stats = await getCacheStats()
+  private getActiveCurveCount(): number {
+    return this.renderedCurveCount
+  }
+
+  private notify(status?: CurvatureStatus, msg?: string): void {
     let currentStatus = status
     let currentMsg = msg
-
-    const totalCurveSegments = this.loadedPolylines.filter(
-      (p) => p.level > 0
-    ).length
 
     if (!currentStatus) {
       if (!this.isEnabled) {
@@ -165,17 +215,17 @@ export class CurvatureHeatmapController {
         currentStatus = 'zoom-required'
         currentMsg = `Zoom in (level ${this.minZoom}+) to view curves`
       } else {
+        const totalCurveSegments = this.getActiveCurveCount()
         currentStatus = 'ready'
         currentMsg =
           totalCurveSegments > 0
             ? `${totalCurveSegments.toLocaleString()} curve segments active`
-            : 'No curves in this area. Import .geojson.'
+            : 'No curvature data in this area'
       }
     }
 
-    this.listeners.forEach((fn) =>
-      fn(currentStatus!, currentMsg!, stats.tileCount)
-    )
+    const memCount = getMemoryCacheCount()
+    this.listeners.forEach((fn) => fn(currentStatus!, currentMsg!, memCount))
   }
 
   public toggle(): boolean {
@@ -183,24 +233,16 @@ export class CurvatureHeatmapController {
       this.disable()
       return false
     } else {
-      void this.enable()
+      this.enable()
       return true
     }
   }
 
-  public async enable(): Promise<void> {
+  public enable(): void {
     if (this.isEnabled) return
     this.isEnabled = true
 
     this.initLayers()
-
-    // If cache is empty, automatically load bundled precomputed dataset
-    const stats = await getCacheStats()
-    if (stats.tileCount === 0) {
-      void this.notify('loading', 'Loading precomputed curvature data...')
-      await loadBundledCurvatureDataset()
-    }
-
     this.handleMapMove()
   }
 
@@ -303,62 +345,89 @@ export class CurvatureHeatmapController {
   private updatePolylines(): void {
     if (!this.baseRoadsPolyline) return
 
-    const baseCoords: Array<Array<[number, number]>> = []
-    const sweepingCoords: Array<Array<[number, number]>> = []
-    const moderateCoords: Array<Array<[number, number]>> = []
-    const twistyCoords: Array<Array<[number, number]>> = []
-    const hairpinCoords: Array<Array<[number, number]>> = []
+    const renderBounds = this.map.getBounds().pad(RENDER_BOUNDS_PAD)
+    const south = renderBounds.getSouth()
+    const west = renderBounds.getWest()
+    const north = renderBounds.getNorth()
+    const east = renderBounds.getEast()
+    const tileSizeDeg = this.tileSizeDeg
 
-    for (const p of this.loadedPolylines) {
-      if (p.coords.length < 2) continue
-      switch (p.level) {
-        case 4:
-          hairpinCoords.push(p.coords)
-          break
-        case 3:
-          twistyCoords.push(p.coords)
-          break
-        case 2:
-          moderateCoords.push(p.coords)
-          break
-        case 1:
-          sweepingCoords.push(p.coords)
-          break
-        default:
-          baseCoords.push(p.coords)
-          break
+    const buckets: [
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+    ] = [[], [], [], [], []]
+
+    for (const [key, polylines] of this.activeTiles.entries()) {
+      const tileCoords = parseTileCoords(key)
+      const fullyInside =
+        tileCoords !== null &&
+        tileCoords[0] * tileSizeDeg >= south &&
+        (tileCoords[0] + 1) * tileSizeDeg <= north &&
+        tileCoords[1] * tileSizeDeg >= west &&
+        (tileCoords[1] + 1) * tileSizeDeg <= east
+
+      for (let i = 0; i < polylines.length; i++) {
+        const p = polylines[i]
+        const coords = p.coords
+        if (coords.length < 2) continue
+
+        if (!fullyInside) {
+          let minLat = Infinity
+          let maxLat = -Infinity
+          let minLng = Infinity
+          let maxLng = -Infinity
+          for (let j = 0; j < coords.length; j++) {
+            const lat = coords[j][0]
+            const lng = coords[j][1]
+            if (lat < minLat) minLat = lat
+            if (lat > maxLat) maxLat = lat
+            if (lng < minLng) minLng = lng
+            if (lng > maxLng) maxLng = lng
+          }
+          if (maxLat < south || minLat > north || maxLng < west || minLng > east) {
+            continue
+          }
+        }
+
+        const level = p.level >= 1 && p.level <= 4 ? p.level : 0
+        buckets[level].push(coords)
       }
     }
 
-    this.baseRoadsPolyline.setLatLngs(baseCoords)
-    this.sweepingPolyline?.setLatLngs(sweepingCoords)
-    this.moderatePolyline?.setLatLngs(moderateCoords)
-    this.twistyPolyline?.setLatLngs(twistyCoords)
-    this.hairpinPolyline?.setLatLngs(hairpinCoords)
-  }
+    // Allocate the polyline budget from highest curvature (hairpins) down to base connectors,
+    // uniformly downsampling any overflowing level across all tiles so no map section blanks out.
+    const selected: [
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+      Array<Array<[number, number]>>,
+    ] = [[], [], [], [], []]
 
-  public async loadBundledDataset(): Promise<boolean> {
-    void this.notify('loading', 'Loading precomputed curvature data...')
-    const ok = await loadBundledCurvatureDataset()
-    if (ok) {
-      this.loadedPolylines = []
-      this.activeKeys.clear()
-      this.handleMapMove()
+    let remaining = MAX_RENDERED_POLYLINES
+    for (let level = 4; level >= 0; level--) {
+      if (remaining <= 0) break
+      const bucket = buckets[level]
+      if (bucket.length <= remaining) {
+        selected[level] = bucket
+        remaining -= bucket.length
+      } else {
+        selected[level] = downsampleUniform(bucket, remaining)
+        remaining = 0
+      }
     }
-    return ok
-  }
 
-  public async loadPrecomputedFile(
-    file: File
-  ): Promise<{ tilesCreated: number; totalPoints: number }> {
-    void this.notify('loading', `Importing ${file.name}...`)
-    const text = await file.text()
-    const geojson = JSON.parse(text) as CurvatureGeoJson
-    const result = await ingestCurvatureGeoJson(geojson)
-    this.loadedPolylines = []
-    this.activeKeys.clear()
-    this.handleMapMove()
-    return result
+    this.renderedCurveCount =
+      selected[1].length + selected[2].length + selected[3].length + selected[4].length
+
+    this.baseRoadsPolyline.setLatLngs(selected[0])
+    this.sweepingPolyline?.setLatLngs(selected[1])
+    this.moderatePolyline?.setLatLngs(selected[2])
+    this.twistyPolyline?.setLatLngs(selected[3])
+    this.hairpinPolyline?.setLatLngs(selected[4])
   }
 
   public disable(): void {
@@ -369,6 +438,14 @@ export class CurvatureHeatmapController {
       clearTimeout(this.debounceTimer)
       this.debounceTimer = null
     }
+
+    if (this.fetchAbortController) {
+      this.fetchAbortController.abort()
+      this.fetchAbortController = null
+    }
+
+    this.activeTiles.clear()
+    this.renderedCurveCount = 0
 
     if (this.containerGroup) {
       this.map.removeLayer(this.containerGroup)
@@ -381,19 +458,7 @@ export class CurvatureHeatmapController {
       this.canvasRenderer = null
     }
 
-    void this.notify('off', 'Curvature overlay off')
-  }
-
-  public async clearAllCache(): Promise<void> {
-    await clearCurvatureCache()
-    this.loadedPolylines = []
-    this.activeKeys.clear()
-    this.updatePolylines()
-    if (this.isEnabled) {
-      this.handleMapMove()
-    } else {
-      void this.notify()
-    }
+    this.notify('off', 'Curvature overlay off')
   }
 
   private handleMapMove(): void {
@@ -405,47 +470,138 @@ export class CurvatureHeatmapController {
 
     const zoom = this.map.getZoom()
     if (zoom < this.minZoom) {
-      void this.notify(
-        'zoom-required',
-        `Zoom in (level ${this.minZoom}+) to view curves`
-      )
+      if (this.fetchAbortController) {
+        this.fetchAbortController.abort()
+        this.fetchAbortController = null
+      }
+      this.notify('zoom-required', `Zoom in (level ${this.minZoom}+) to view curves`)
       return
     }
 
     // Debounce slightly to smooth out fast pan/pinch
     this.debounceTimer = window.setTimeout(() => {
       void this.loadCurvatureForViewport()
-    }, 250)
+    }, 200)
   }
 
   private async loadCurvatureForViewport(): Promise<void> {
     if (!this.isEnabled || this.map.getZoom() < this.minZoom) return
 
+    if (this.fetchAbortController) {
+      this.fetchAbortController.abort()
+    }
+    const abortController = new AbortController()
+    this.fetchAbortController = abortController
+
+    const manifestResult = await loadCurvatureManifest()
+    if (abortController.signal.aborted || !this.isEnabled) return
+
+    if (!manifestResult) {
+      this.notify('error', 'Curvature dataset manifest unavailable')
+      return
+    }
+
+    const { manifest, availableTiles } = manifestResult
+    const tileSizeDeg = manifest.tileSizeDeg || DEFAULT_TILE_SIZE_DEG
+    this.tileSizeDeg = tileSizeDeg
+
     const bounds = this.map.getBounds()
-    const south = bounds.getSouth()
-    const west = bounds.getWest()
-    const north = bounds.getNorth()
-    const east = bounds.getEast()
+    const center = bounds.getCenter()
+    const allVisibleKeys = getTileKeysForBounds(
+      bounds.getSouth(),
+      bounds.getWest(),
+      bounds.getNorth(),
+      bounds.getEast(),
+      tileSizeDeg
+    ).filter((key) => availableTiles.has(key))
 
-    const visibleKeys = getGridKeysForBounds(south, west, north, east)
-    let newPolylinesLoaded = false
+    // Prioritize tiles closest to the viewport center and bound total active tiles
+    const visibleKeys = sortKeysByDistanceToCenter(
+      allVisibleKeys,
+      center.lat,
+      center.lng,
+      tileSizeDeg
+    ).slice(0, MAX_ACTIVE_TILES)
+    const visibleKeySet = new Set(visibleKeys)
 
-    for (const key of visibleKeys) {
-      if (this.activeKeys.has(key)) continue
-
-      const cached = await getCachedTile(key)
-      if (cached !== null) {
-        this.activeKeys.add(key)
-        this.loadedPolylines.push(...cached)
-        newPolylinesLoaded = true
+    // Keep only currently visible tiles active for rendering; off-screen tiles stay warm
+    // in curvatureCache's bounded in-memory LRU cache so zooming/panning back is instant.
+    for (const key of Array.from(this.activeTiles.keys())) {
+      if (!visibleKeySet.has(key)) {
+        this.activeTiles.delete(key)
       }
     }
 
-    if (newPolylinesLoaded) {
-      this.updatePolylines()
+    // Attach any visible tiles already in the in-memory LRU cache
+    const tilesToFetch: string[] = []
+    for (const key of visibleKeys) {
+      if (this.activeTiles.has(key)) continue
+
+      const memHit = getCachedTile(key)
+      if (memHit) {
+        this.activeTiles.set(key, memHit)
+      } else {
+        tilesToFetch.push(key)
+      }
     }
 
-    void this.notify()
+    // Always re-clip and re-render for the current viewport bounds
+    this.updatePolylines()
+
+    if (tilesToFetch.length === 0) {
+      this.notify()
+      return
+    }
+
+    this.notify(
+      'loading',
+      `Loading ${tilesToFetch.length} ${tilesToFetch.length === 1 ? 'tile' : 'tiles'}...`
+    )
+
+    // Fetch missing tiles concurrently and render incrementally as tiles arrive
+    let nextIdx = 0
+    let dirty = false
+    let lastRenderTime = performance.now()
+    const worker = async () => {
+      while (nextIdx < tilesToFetch.length) {
+        if (abortController.signal.aborted || !this.isEnabled) return
+        const key = tilesToFetch[nextIdx++]
+        try {
+          const polylines = await fetchCurvatureTile(key, manifest.version, abortController.signal)
+          if (abortController.signal.aborted || !this.isEnabled) return
+          if (polylines) {
+            this.activeTiles.set(key, polylines)
+            dirty = true
+            const now = performance.now()
+            if (now - lastRenderTime >= INCREMENTAL_RENDER_INTERVAL_MS) {
+              this.updatePolylines()
+              dirty = false
+              lastRenderTime = now
+              this.notify(
+                'loading',
+                `${this.getActiveCurveCount().toLocaleString()} curve segments active...`
+              )
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          console.warn(`Error loading tile ${key}:`, err)
+        }
+      }
+    }
+
+    const workers = Array.from(
+      { length: Math.min(TILE_FETCH_CONCURRENCY, tilesToFetch.length) },
+      () => worker()
+    )
+    await Promise.all(workers)
+
+    if (!abortController.signal.aborted && this.isEnabled) {
+      if (dirty) {
+        this.updatePolylines()
+      }
+      this.notify()
+    }
   }
 }
 

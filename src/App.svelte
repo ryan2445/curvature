@@ -293,9 +293,5 @@
     {/if}
   </main>
 
-  <QrModal
-    open={isQrModalOpen}
-    url={appleMapsUrl}
-    onClose={() => (isQrModalOpen = false)}
-  />
+  <QrModal open={isQrModalOpen} url={appleMapsUrl} onClose={() => (isQrModalOpen = false)} />
 </div>

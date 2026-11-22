@@ -1,12 +1,6 @@
 # Route Planner → Apple Maps
 
-A lightweight, zero-configuration map clicker tool to plot driving routes using coordinates and export them straight to **Apple Maps** (macOS, iOS, CarPlay).
-
-Built with **Leaflet**, **OpenStreetMap**, and **OSRM** (free road-routing API). **No API keys or setup required.**
-
 ---
-
-## Getting Started
 
 ### 1. Install Dependencies
 

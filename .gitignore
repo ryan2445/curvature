@@ -4,3 +4,4 @@ dist
 *.local
 .env
 *.bak.geojson
+.cache/

@@ -117,9 +117,7 @@ export function intensityToLevel(intensity: number): number {
 /**
  * Analyzes a sequence of [lat, lon] coordinates along a road and extracts curvature points.
  */
-export function extractCurvaturePoints(
-  coords: Array<{ lat: number; lon: number }>
-): CurvePoint[] {
+export function extractCurvaturePoints(coords: Array<{ lat: number; lon: number }>): CurvePoint[] {
   const points: CurvePoint[] = []
   if (coords.length < 3) return points
 
@@ -140,14 +138,7 @@ export function extractCurvaturePoints(
     const b = filtered[i]
     const c = filtered[i + 1]
 
-    const radius = calculateMengerRadius(
-      a.lat,
-      a.lon,
-      b.lat,
-      b.lon,
-      c.lat,
-      c.lon
-    )
+    const radius = calculateMengerRadius(a.lat, a.lon, b.lat, b.lon, c.lat, c.lon)
     const intensity = radiusToIntensity(radius)
 
     if (intensity >= 0.2) {
@@ -195,14 +186,7 @@ export function segmentCoordinatesByCurvature(
       const a = coords[i - 1]
       const b = coords[i]
       const next = coords[i + 1]
-      const radius = calculateMengerRadius(
-        a.lat,
-        a.lon,
-        b.lat,
-        b.lon,
-        next.lat,
-        next.lon
-      )
+      const radius = calculateMengerRadius(a.lat, a.lon, b.lat, b.lon, next.lat, next.lon)
       vertexIntensities[i] = radiusToIntensity(radius)
     }
   }
@@ -215,10 +199,7 @@ export function segmentCoordinatesByCurvature(
   for (let i = 0; i < coords.length - 1; i++) {
     const c1 = coords[i]
     const c2 = coords[i + 1]
-    const segIntensity = Math.max(
-      vertexIntensities[i],
-      vertexIntensities[i + 1]
-    )
+    const segIntensity = Math.max(vertexIntensities[i], vertexIntensities[i + 1])
     const level = intensityToLevel(segIntensity)
 
     if (level === currentLevel && currentCoords) {
