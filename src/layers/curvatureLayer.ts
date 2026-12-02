@@ -163,7 +163,7 @@ function getStylesForZoom(zoom: number): ZoomStyle {
 export class CurvatureHeatmapController {
   private map: L.Map
   private isEnabled = false
-  private minZoom = 10
+  private minZoom = 9
   private debounceTimer: number | null = null
   private fetchAbortController: AbortController | null = null
 

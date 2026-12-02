@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "deploy:pi": "npm run build && rsync -avz --delete dist/ ryan@raspberrypi.local:/var/www/curvature/"
+    "deploy:pi": "npm run build && rsync -avz --delete --exclude='/data/curvature/' dist/ ryan@raspberrypi.local:/var/www/curvature/",
+    "deploy:pi:data": "rsync -avz --delete public/data/curvature/ ryan@raspberrypi.local:/var/www/curvature/data/curvature/"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
